@@ -67,6 +67,8 @@ minute = (timestamp_jst.minute // 1) * 1
 rounded_time_jst = timestamp_jst.replace(minute=minute, second=0, microsecond=0)
 ```
 
+---
+
 ### `99ver2.py`
 **説明**:このプログラムは`log_totalling_1week.py`によって`home/c0a22166/teia/syukeifairu`に出力された複数のCSVファイルを読み込み、統合し、パーセンタイル99で求めた閾値からどのコンテナで異常が発生しているかを判定します。
 
