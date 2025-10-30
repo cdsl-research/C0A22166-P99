@@ -4,7 +4,7 @@
 ```
 /home/c0a22166/teian
 ├── /syukeifairu
-    ├──<終了時刻の日付>.csv
+    ├──<終了時刻の年月日-時刻>.csv
 ├── log_totalling_1week.py
 ├── P99.py
 ```
@@ -21,18 +21,22 @@
 
 次に、Elasticsearchのbeats-* indexに保存されたログを対象にコンテナ名別、1分単位で1週間分のログ件数を集計します。
 
-そして、集計されたログ件数は1日ごとにCSVファイルとして/home/c0a22166/teian/syukeifairuに出力されます
+そして、集計されたログ件数は1日ごとにCSVファイルとして/home/c0a22166/teian/syukeifairuに出力されます。
 - **入力**は、Elasticsearchのbeats-* indexに保存されたログを入力します。
-- **出力**は、1分単位のログの時間帯、コンテナ名、ログ件数、1分前のログ件数からの変化、日にち別集計結果のCSVファイル
+- **出力**は、1分単位のログの時間帯、コンテナ名、ログ件数、1分前のログ件数からの変化、日にち別の集計結果のCSVファイル
   
 **使い方**:
 
-< />
+<img width="919" height="915" alt="image" src="https://github.com/user-attachments/assets/bc8dc1fc-60bb-4a92-8a3a-7f95a5d78f24" />
+
 
 
 **実行結果**
 
-< />
+<img width="1459" height="74" alt="image" src="https://github.com/user-attachments/assets/be3b5d07-747a-42fc-913e-b231a3cfb783" />
+- 例：20250510-1445.csvの出力結果の一部
+<img width="576" height="372" alt="image" src="https://github.com/user-attachments/assets/7a047580-5cd5-4b49-aa51-3e173bc700ae" />
+
 
 **注意**
 - elasticserchモジュールをインストールする必要があります。
@@ -48,24 +52,25 @@ source venv/bin/activate
 pip install elasticsearch
 ```
 
-- 集計したいログのindexを変更するには、log_totalling_1week.pyの以下の部分を変更してください。（log_totalling_1week.pyの18行目）
+- 集計したいログのindexを変更するには、log_totalling_1week.pyの以下の部分を変更してください。（log_totalling_1week.pyの19行目）
   - 'beats-*'の部分を変更することで集計するindexを変更することができます。
 ```
 ES_INDEX_PATTERN = 'beats-*'
 ```
-- 集計の期間を変更するには、log_totalling_1week.pyの以下の部分を変更してください。（log_totalling_1week.pyの〇行目）
-  - ()の中をdays=1にすることで1日間、minutes=30にすることで30分間というように変更できます。
-```
-start_time_total = end_time_jst - timedelta(days=7)
-```
-- 集計の頻度を変更するには、log_totalling_1week.pyの以下の部分を変更してください。（log_totalling_1week.pyの〇行目）
+- 集計の頻度を変更するには、log_totalling_1week.pyの以下の部分を変更してください。（log_totalling_1week.pyの107行目）
   - minute = timestamp.minuteの状態だと1分ごと集計されます。
   - minute = (timestamp.minute // 15) * 15にすることで15分ごとに集計されます。
   - hour = (timestamp.hour // 2) * 2にすることで2時間ごとに集計されます。
 ```
 minute = (timestamp_jst.minute // 1) * 1
-rounded_time_jst = timestamp_jst.replace(minute=minute, second=0, microsecond=0)
 ```
+
+- 集計の期間を変更するには、log_totalling_1week.pyの以下の部分を変更してください。（log_totalling_1week.pyの157行目）
+  - ()の中をdays=1にすることで1日間、minutes=30にすることで30分間というように変更できます。
+```
+start_time_total = end_time_jst - timedelta(days=7)
+```
+
 
 ---
 
@@ -78,7 +83,7 @@ rounded_time_jst = timestamp_jst.replace(minute=minute, second=0, microsecond=0)
 
 そして、統合したデータからログ件数が0のレコードを除外してパーセンタイル99(P99)の値を各コンテナごとに計算します。
 
-統合したデータ内の最新の時間帯のログ件数を抽出し、各コンテナごとに最新の時間帯のログ件数がパーセンタイル99より値が大きいかを比較し、値が大きい場合、異常有と判定し出力します。
+統合したデータ内の最新の時間帯のログ件数を抽出し、各コンテナごとに最新の時間帯のログ件数がP99より値が大きいかを比較し、値が大きい場合、異常有と判定し出力します。
 
 出力の結果はコンソールに出力されます。
 - **入力**は、`home/c0a22166/teia/syukeifairu`に保存されたCSVファイルです。
@@ -86,12 +91,14 @@ rounded_time_jst = timestamp_jst.replace(minute=minute, second=0, microsecond=0)
   
 **使い方**:
 
-< />
+<img width="1883" height="164" alt="image" src="https://github.com/user-attachments/assets/6770ca1f-675a-444b-af55-e0dbfc315445" />
+
 
 
 **実行結果**
 
-< />
+<img width="947" height="827" alt="image" src="https://github.com/user-attachments/assets/1857d056-2b69-4611-99ed-0753b7bbf624" />
+
 
 **注意**
 - pandas、numpy、pytz、tabulateライブラリをインストールする必要があります。
