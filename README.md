@@ -13,6 +13,25 @@
 - Python verion：3.12.3
 
 ## プログラムの概要
+- このシステムは、ログ集計プログラムである`log_totalling_1week.py`と、集計結果をもとにパーセンタイル99（P99）の値を求める`P99.py`の2つのプログラムで構成されています。
+- まず、`log_totalling_1week.py`を実行して1週間分のログを集計し、次に集計結果を入力として`P99.py`を実行することで、P99の値を求め、異常有のコンテナを特定する流れになっています。
+
+### 環境の構築
+- elasticserchモジュールとpandas、numpy、pytz、tabulateライブラリをインストールする必要があります。
+  - インストールされていない場合は下記のコマンドを入力して、コマンドを実行して下さい。
+```
+# 仮想環境の作成
+python3 -m venv venv
+
+# 仮想環境の有効化
+source venv/bin/activate
+
+# elasticsearchモジュールのインストール
+pip install elasticsearch
+
+# pandas、numpy、pytz、tabulteライブラリのインストール
+pip install pandas numpy pytz tabulate
+```
 
 ### `log_totalling_1week.py`
 **説明**:このプログラムは1週間のログを1分単位でコンテナ名別に集計し、結果をCSVファイルに出力します。
@@ -41,19 +60,6 @@
 
 
 **注意**
-- elasticserchモジュールをインストールする必要があります。
-  - インストールされていない場合は下記のコマンドを入力して、コマンドを実行して下さい。
-```
-# 仮想環境の作成
-python3 -m venv venv
-
-# 仮想環境の有効化
-source venv/bin/activate
-
-# elasticsearchモジュールのインストール
-pip install elasticsearch
-```
-
 - 集計したいログのindexを変更するには、log_totalling_1week.pyの以下の部分を変更してください。（log_totalling_1week.pyの19行目）
   - 'beats-*'の部分を変更することで集計するindexを変更することができます。
 ```
@@ -77,13 +83,13 @@ start_time_total = end_time_jst - timedelta(days=7)
 ---
 
 ### `P99.py`
-**説明**:このプログラムは`log_totalling_1week.py`によって`home/c0a22166/teia/syukeifairu`に出力された複数のCSVファイルを読み込み、統合し、パーセンタイル99で求めた閾値からどのコンテナで異常が発生しているかを判定します。
+**説明**:このプログラムは`log_totalling_1week.py`によって`home/c0a22166/teia/syukeifairu`に出力された複数のCSVファイルを読み込み、統合し、P99で求めた閾値からどのコンテナで異常が発生しているかを判定します。
 
 まず、ユーザがカンマ区切りでCSVファイルのファイル名を入力します。
 
 次に、`home/c0a22166/teia/syukeifairu`ディレクトリにある該当ファイルをフルパスで参照し、各ファイルの時間帯列をdetetime型に変換して1つのデータフレームに統合します。
 
-そして、統合したデータからログ件数が0のレコードを除外してパーセンタイル99(P99)の値を各コンテナごとに計算します。
+そして、統合したデータからログ件数が0のレコードを除外してP99の値を各コンテナごとに計算します。
 
 統合したデータ内の最新の時間帯のログ件数を抽出し、各コンテナごとに最新の時間帯のログ件数がP99より値が大きいかを比較し、値が大きい場合、異常有と判定し出力します。
 
@@ -103,13 +109,6 @@ start_time_total = end_time_jst - timedelta(days=7)
 
 
 **注意**
-- pandas、numpy、pytz、tabulateライブラリをインストールする必要があります。
-  - インストールされていない場合は下記のコマンドを入力して、コマンドを実行して下さい。
-```
-# pandas、numpy、pytz、tabulteライブラリのインストール
-pip install pandas numpy pytz tabulate
-```
-
 - CSVファイルは`/home/<ユーザ名>/teian/syukeifairu`に保存されている必要があります。
   - 今回の場合、c0a22166が<ユーザ名>に該当し、/teian/syukeifairuはディレクトリを作成してください。
 - `log_totalling_1week.py`によって事前にログ集計ファイルを生成しておく必要があります。
