@@ -22,16 +22,34 @@
 ```
 # 仮想環境の作成
 python3 -m venv venv
+```
+**実行結果**
 
+<img width="631" height="65" alt="スクリーンショット 2025-10-31 110855" src="https://github.com/user-attachments/assets/179bdba8-6a0d-4eaa-baee-54bc4ed0ca6a" />
+
+```
 # 仮想環境の有効化
 source venv/bin/activate
+```
+**実行結果**
 
+<img width="685" height="59" alt="スクリーンショット 2025-10-31 110917" src="https://github.com/user-attachments/assets/36cfa915-0190-467b-937c-07f57a4865d9" />
+
+```
 # elasticsearchモジュールのインストール
 pip install elasticsearch
+```
+**実行結果**
 
+<img width="1873" height="759" alt="スクリーンショット 2025-10-31 111021" src="https://github.com/user-attachments/assets/62b43baf-ff06-4953-a7a7-36ceca268690" />
+
+```
 # pandas、numpy、pytz、tabulteライブラリのインストール
 pip install pandas numpy pytz tabulate
 ```
+**実行結果**
+
+<img width="1645" height="502" alt="スクリーンショット 2025-10-31 111134" src="https://github.com/user-attachments/assets/1525f573-6301-4a06-bd1b-ab3eff4f6826" />
 
 ### `log_totalling_1week.py`
 **説明**:このプログラムは1週間のログを1分単位でコンテナ名別に集計し、結果をCSVファイルに出力します。
@@ -112,5 +130,10 @@ start_time_total = end_time_jst - timedelta(days=7)
 - CSVファイルは`/home/<ユーザ名>/teian/syukeifairu`に保存されている必要があります。
   - 今回の場合、c0a22166が<ユーザ名>に該当し、/teian/syukeifairuはディレクトリを作成してください。
 - `log_totalling_1week.py`によって事前にログ集計ファイルを生成しておく必要があります。
+
+# 最後に
+今回はコンテナの異常を検出するためにログを集計するプログラムである`log_tottaling_1week.py`と99パーセンタイルを求め閾値を決定し、異常判定を行うプログラムである`P99.py`で構成されるシステムを作成しました。
+
+このシステムは、1週間分のログを1分単位で集計し、その結果から各コンテナのP99の値を閾値として計算することで、通常と異なるログ件数が発生しているコンテナを特定できます。
 
 
