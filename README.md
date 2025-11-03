@@ -4,7 +4,7 @@
 ```
 /home/c0a22166/teian
 ├── /syukeifairu
-    ├──<終了時刻の年月日-時刻>.csv
+|   ├──<終了時刻の年月日-時刻>.csv
 ├── log_totalling_1week.py
 ├── P99.py
 ```
@@ -19,32 +19,32 @@
 ### 環境の構築
 - elasticserchモジュールとpandas、numpy、pytz、tabulateライブラリをインストールする必要があります。
   - インストールされていない場合は下記のコマンドを入力して、コマンドを実行して下さい。
+1. 仮想環境の作成
 ```
-# 仮想環境の作成
 python3 -m venv venv
 ```
 **実行結果**
 
 <img width="631" height="65" alt="スクリーンショット 2025-10-31 110855" src="https://github.com/user-attachments/assets/179bdba8-6a0d-4eaa-baee-54bc4ed0ca6a" />
 
+2. 仮想環境の有効化
 ```
-# 仮想環境の有効化
 source venv/bin/activate
 ```
 **実行結果**
 
 <img width="685" height="59" alt="スクリーンショット 2025-10-31 110917" src="https://github.com/user-attachments/assets/36cfa915-0190-467b-937c-07f57a4865d9" />
 
+3. elasticsearchモジュールのインストール
 ```
-# elasticsearchモジュールのインストール
 pip install elasticsearch
 ```
 **実行結果**
 
 <img width="1873" height="759" alt="スクリーンショット 2025-10-31 111021" src="https://github.com/user-attachments/assets/62b43baf-ff06-4953-a7a7-36ceca268690" />
 
+4. pandas、numpy、pytz、tabulteライブラリのインストール
 ```
-# pandas、numpy、pytz、tabulteライブラリのインストール
 pip install pandas numpy pytz tabulate
 ```
 **実行結果**
