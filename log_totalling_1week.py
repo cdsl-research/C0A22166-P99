@@ -3,7 +3,6 @@ from datetime import datetime, timedelta
 from collections import defaultdict
 import os
 from elasticsearch import Elasticsearch
-from elasticsearch.helpers import scan
 import pytz
 import sys
 
@@ -22,6 +21,7 @@ ES_INDEX_PATTERN = 'beats-*'
 JST = pytz.timezone('Asia/Tokyo')
 
 # ログを分割して取得する期間 (1日ごと)
+# 💡 集計クエリでも期間を分割することで、1クエリあたりの処理時間を短縮
 CHUNK_DURATION = timedelta(days=1)
 
 # 💡 CSVファイルの出力ディレクトリ
@@ -29,104 +29,113 @@ CHUNK_DURATION = timedelta(days=1)
 # (例: /home/c0a22166/teian/syukeifairu)
 OUTPUT_DIR = os.path.join(os.path.expanduser('~'), 'teian', 'syukeifairu')
 
-def get_logs_from_elasticsearch(start_time, end_time, es_client):
+def get_aggregated_logs_from_elasticsearch(start_time, end_time, es_client):
     """
-    指定された期間のログをElasticsearchから取得します。
+    指定された期間のログをElasticsearchの集計クエリで取得します。
+    サーバー側で集計を行うため、データ転送量が大幅に削減されます。
+    
+    Returns:
+        dict: {(時間帯文字列, コンテナ名): ログ件数} の辞書
     """
     # JSTで指定された時間をUTCに変換してElasticsearchに渡します
     start_time_utc = start_time.astimezone(pytz.utc)
     end_time_utc = end_time.astimezone(pytz.utc)
 
-    # 取得フィールドを絞り込み、データ転送量を削減
+    # 集計クエリ: 1分ごとのdate_histogram + コンテナ名ごとのterms集計
     query = {
-        "_source": ["@timestamp", "kubernetes.container.name"], 
+        "size": 0,  # ドキュメント本体は不要（集計結果のみ取得）
         "query": {
             "range": {
                 "@timestamp": {
                     "gte": start_time_utc.isoformat(timespec='milliseconds').replace('+00:00', 'Z'),
-                    "lte": end_time_utc.isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+                    "lt": end_time_utc.isoformat(timespec='milliseconds').replace('+00:00', 'Z')
                 }
             }
         },
-        "sort": [
-            {"@timestamp": {"order": "asc"}}
-        ]
+        "aggs": {
+            "logs_per_minute": {
+                "date_histogram": {
+                    "field": "@timestamp",
+                    "fixed_interval": "1m",  # 1分ごとに集計
+                    "time_zone": "Asia/Tokyo",  # JSTで集計
+                    "min_doc_count": 1  # ログがある時間帯のみ返す
+                },
+                "aggs": {
+                    "containers": {
+                        "terms": {
+                            "field": "kubernetes.container.name",
+                            "size": 10000  # 十分な数のコンテナを取得
+                        }
+                    }
+                }
+            }
+        }
     }
 
-    print(f"  🔍 期間: {start_time.strftime('%Y-%m-%d %H:%M')} - {end_time.strftime('%Y-%m-%d %H:%M')}")
+    print(f"  🔍 期間: {start_time.strftime('%Y-%m-%d %H:%M')} - {end_time.strftime('%Y-%m-%d %H:%M')}")
 
-    logs = []
-    try:
-        # scanヘルパーを使用して大量のログを効率的に取得
-        for hit in scan(es_client,
-                         query=query,
-                         index=ES_INDEX_PATTERN,
-                         scroll='5m', # スクロールタイムアウト
-                         timeout='120s' # リクエストタイムアウト
-                         ):
-            source = hit['_source']
-            
-            # 'kubernetes.container.name' フィールドを取得
-            container_name = source.get('kubernetes', {}).get('container', {}).get('name')
-            timestamp = source.get('@timestamp')
-            
-            # コンテナ名とタイムスタンプが存在する場合のみ処理
-            if container_name and timestamp:
-                logs.append({
-                    'container_name': container_name,
-                    '@timestamp': timestamp
-                })
-    except Exception as e:
-        # エラーが発生した場合も処理を継続するため、エラーを通知して空リストを返す
-        print(f"  ❌ Elasticsearchからのログ取得中にエラーが発生しました (期間: {start_time} - {end_time}): {e}", file=sys.stderr)
-        return []
-
-    print(f"  ✅ {len(logs)} 件のログを取得しました。")
-    return logs
-
-def process_and_export_chunk(log_entries, chunk_end_time_str, output_dir):
-    """
-    単一チャンクのログを集計し、指定されたディレクトリ内の個別のCSVファイルに出力します。
-    """
-    counter = defaultdict(int)
+    aggregated_data = {}
+    total_log_count = 0
     
-    # ログの集計と丸め処理
-    for row in log_entries:
-        timestamp_str = row.get('@timestamp')
-        container_name = row.get('container_name')
-
-        if not timestamp_str or not container_name:
-            continue
-
-        try:
-            # UTCタイムスタンプ文字列をdatetimeオブジェクトに変換し、JSTに変換
-            timestamp_utc = datetime.fromisoformat(timestamp_str.replace('Z', '+00:00')).astimezone(pytz.utc)
+    try:
+        # 集計クエリを実行
+        response = es_client.search(
+            index=ES_INDEX_PATTERN,
+            body=query,
+            request_timeout=120
+        )
+        
+        # 集計結果を解析
+        buckets = response.get('aggregations', {}).get('logs_per_minute', {}).get('buckets', [])
+        
+        for time_bucket in buckets:
+            # タイムスタンプをJSTの文字列に変換
+            timestamp_ms = time_bucket['key']
+            timestamp_utc = datetime.utcfromtimestamp(timestamp_ms / 1000).replace(tzinfo=pytz.utc)
             timestamp_jst = timestamp_utc.astimezone(JST)
+            time_str = timestamp_jst.strftime('%Y-%m-%d %H:%M')
+            
+            # コンテナごとのカウントを取得
+            container_buckets = time_bucket.get('containers', {}).get('buckets', [])
+            for container_bucket in container_buckets:
+                container_name = container_bucket['key']
+                doc_count = container_bucket['doc_count']
+                
+                aggregated_data[(time_str, container_name)] = doc_count
+                total_log_count += doc_count
+                
+    except Exception as e:
+        # エラーが発生した場合も処理を継続するため、エラーを通知して空辞書を返す
+        print(f"  ❌ Elasticsearchからの集計取得中にエラーが発生しました (期間: {start_time} - {end_time}): {e}", file=sys.stderr)
+        return {}
 
-            # 1分単位に切り捨て
-            minute = (timestamp_jst.minute // 1) * 1 
-            rounded_time_jst = timestamp_jst.replace(minute=minute, second=0, microsecond=0)
+    print(f"  ✅ 集計完了: {len(aggregated_data)} 件の時間帯×コンテナの組み合わせ (合計 {total_log_count} 件のログ)")
+    return aggregated_data
 
-            key = f"{rounded_time_jst.strftime('%Y-%m-%d %H:%M')} {container_name}"
-            counter[key] += 1
-
-        except ValueError as e:
-            print(f"エラー: タイムスタンプのパースに失敗しました - {e} → {timestamp_str}", file=sys.stderr)
-            continue
-
+def export_aggregated_chunk(aggregated_data, chunk_end_time_str, output_dir):
+    """
+    集計済みのデータを指定されたディレクトリ内の個別のCSVファイルに出力します。
+    
+    Args:
+        aggregated_data: {(時間帯文字列, コンテナ名): ログ件数} の辞書
+        chunk_end_time_str: チャンク終了時刻の文字列（ファイル名用）
+        output_dir: 出力ディレクトリ
+    """
     # CSVファイルへの書き込み
-    # 💡 出力ファイル名にディレクトリパスを追加
     filename = f"{chunk_end_time_str}.csv"
     output_file_path = os.path.join(output_dir, filename)
     
-    last_interval_counts = {} # チャンク内での前時間帯との比較用
+    # ソート用にキーを (時間帯, コンテナ名) でソート
+    sorted_keys = sorted(aggregated_data.keys())
+    
+    last_interval_counts = {}  # チャンク内での前時間帯との比較用
 
     with open(output_file_path, mode='w', newline='', encoding='utf-8') as f:
         writer = csv.writer(f)
         writer.writerow(['時間帯', 'コンテナ名', 'ログ件数', '前時間帯からの変化'])
 
-        for key, current_count in sorted(counter.items()):
-            time_str, container_name = key.rsplit(' ', 1)
+        for time_str, container_name in sorted_keys:
+            current_count = aggregated_data[(time_str, container_name)]
 
             # 前時間帯との比較 (このチャンク内での比較)
             change_str = "-"
@@ -139,7 +148,7 @@ def process_and_export_chunk(log_entries, chunk_end_time_str, output_dir):
 
             writer.writerow([time_str, container_name, current_count, change_str])
 
-    print(f"  ✅ 集計・出力が完了しました → {output_file_path}")
+    print(f"  ✅ 出力が完了しました → {output_file_path}")
 
 
 if __name__ == "__main__":
@@ -195,17 +204,17 @@ if __name__ == "__main__":
         # 💡 チャンク終了時刻の文字列をファイル名用として整形
         chunk_end_time_str = current_end_time.strftime('%Y%m%d-%H%M')
 
-        print(f"\n▶️ チャンク {chunk_count} のログを取得開始...")
+        print(f"\n▶️ チャンク {chunk_count} の集計クエリを実行中...")
         
-        # チャンクごとにログを取得
-        chunk_logs = get_logs_from_elasticsearch(current_start_time, current_end_time, es)
+        # チャンクごとに集計クエリを実行（サーバー側で集計）
+        aggregated_data = get_aggregated_logs_from_elasticsearch(current_start_time, current_end_time, es)
         
-        # 💡 取得したログを即座に処理・出力し、メモリを解放
-        if chunk_logs:
+        # 💡 集計結果を即座に出力し、メモリを解放
+        if aggregated_data:
             # 出力ディレクトリを引数として渡す
-            process_and_export_chunk(chunk_logs, chunk_end_time_str, OUTPUT_DIR)
+            export_aggregated_chunk(aggregated_data, chunk_end_time_str, OUTPUT_DIR)
         else:
-            print(f"  ⚠️ チャンク {chunk_count} の期間にはログがありませんでした。")
+            print(f"  ⚠️ チャンク {chunk_count} の期間にはログがありませんでした。")
         
         # 次の期間の開始時刻を設定
         current_start_time = current_end_time
