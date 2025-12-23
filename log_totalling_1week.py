@@ -63,7 +63,7 @@ def get_aggregated_logs_from_elasticsearch(start_time, end_time, es_client):
                 "aggs": {
                     "containers": {
                         "terms": {
-                            "field": "kubernetes.container.name",
+                            "field": "kubernetes.container.name.keyword",
                             "size": 10000  # 十分な数のコンテナを取得
                         }
                     }
